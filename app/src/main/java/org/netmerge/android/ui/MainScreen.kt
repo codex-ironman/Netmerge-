@@ -89,6 +89,9 @@ fun MainScreen(
     startOnBoot: Boolean,
     onStartOnBoot: (Boolean) -> Unit,
     onLimit: (String, Double) -> Unit,
+    primary: String?,
+    primaryMbps: Double,
+    onPrimary: (String?, Double) -> Unit,
     update: String?,
     version: String,
 ) {
@@ -137,6 +140,8 @@ fun MainScreen(
             SupportCard()
             Spacer(Modifier.height(14.dp))
             LimitsCard()
+            Spacer(Modifier.height(14.dp))
+            PrimaryCard(stats, primary, primaryMbps, onPrimary)
             Spacer(Modifier.height(14.dp))
             SettingsCard(
                 evenSplit, onEvenSplit,
@@ -502,6 +507,142 @@ private fun LimitsCard() {
             )
         }
     }
+}
+
+/** Speeds a typical plan comes in, plus any other speed typed in. */
+private val primaryPresets = listOf(20.0, 40.0, 50.0, 100.0, 200.0, 500.0)
+
+/** Primary mode: one network takes new connections until its traffic reaches the speed set here. */
+@Composable
+private fun PrimaryCard(stats: List<Stats>, primary: String?, primaryMbps: Double, onPrimary: (String?, Double) -> Unit) {
+    val p = LocalPalette.current
+    var choosingNetwork by remember { mutableStateOf(false) }
+    var choosingSpeed by remember { mutableStateOf(false) }
+    val names = stats.map { it.name }
+    Card {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            SettingRow(
+                R.drawable.ic_wifi,
+                "Primary network",
+                "New connections go over one network, usually Wi-Fi, until it carries the speed you set. " +
+                    "Then the other networks take new ones. Open connections stay where they are.",
+                primary != null,
+            ) { on ->
+                val name = if (on) (names.firstOrNull { it.startsWith("Wi-Fi") } ?: names.firstOrNull() ?: "Wi-Fi") else null
+                onPrimary(name, primaryMbps)
+            }
+            if (primary != null) {
+                ChoiceRow(R.drawable.ic_wifi, "Primary", primary) { choosingNetwork = true }
+                ChoiceRow(R.drawable.ic_speed, "Switch over at", Stats.limitText(primaryMbps)) { choosingSpeed = true }
+            }
+        }
+    }
+    if (choosingNetwork) {
+        PrimaryNetworkDialog(
+            names, primary,
+            onPick = { onPrimary(it, primaryMbps); choosingNetwork = false },
+            onDismiss = { choosingNetwork = false },
+        )
+    }
+    if (choosingSpeed) {
+        PrimarySpeedDialog(
+            primaryMbps,
+            onPick = { onPrimary(primary, it); choosingSpeed = false },
+            onDismiss = { choosingSpeed = false },
+        )
+    }
+}
+
+/** A tappable row with an icon, a label and the current value. */
+@Composable
+private fun ChoiceRow(icon: Int, label: String, value: String, onClick: () -> Unit) {
+    val p = LocalPalette.current
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier.size(36.dp).clip(CircleShape).background(p.muted.copy(alpha = 0.16f)),
+            contentAlignment = Alignment.Center,
+        ) { Ico(icon, p.muted, 20.dp) }
+        Spacer(Modifier.width(12.dp))
+        Text(label, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
+        Text(value, color = p.good, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+        Spacer(Modifier.width(6.dp))
+        Ico(R.drawable.ic_chevron_right, p.muted, 18.dp)
+    }
+}
+
+@Composable
+private fun PrimaryNetworkDialog(names: List<String>, current: String?, onPick: (String) -> Unit, onDismiss: () -> Unit) {
+    val p = LocalPalette.current
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Primary network") },
+        text = {
+            Column {
+                Text(
+                    "Pick the network that takes new connections first.",
+                    color = p.muted, fontSize = 13.sp, lineHeight = 18.sp,
+                )
+                Spacer(Modifier.height(8.dp))
+                if (names.isEmpty()) Text("No network is connected right now.", color = p.muted, fontSize = 14.sp)
+                for (n in names) {
+                    LimitChoice(n, n == current) { onPick(n) }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } },
+    )
+}
+
+@Composable
+private fun PrimarySpeedDialog(current: Double, onPick: (Double) -> Unit, onDismiss: () -> Unit) {
+    val p = LocalPalette.current
+    var other by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }
+    val submit = {
+        runCatching { netmerge.Netmerge.parseLimit(other) }
+            .onSuccess { mbps ->
+                if (mbps > 0) { onPick(mbps) } else { error = "Enter a speed above 0, like 40" }
+            }
+            .onFailure { e ->
+                error = e.message?.replaceFirstChar { it.uppercase() } ?: "Enter a speed in Mbit/s, like 40"
+            }
+        Unit
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Switch over at") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text(
+                    "Once the primary carries this much, new connections go to the other networks. " +
+                        "Set it to your plan's speed.",
+                    color = p.muted, fontSize = 13.sp, lineHeight = 18.sp,
+                )
+                Spacer(Modifier.height(8.dp))
+                for (m in primaryPresets) {
+                    LimitChoice(Stats.limitText(m), kotlin.math.abs(current - m) < 0.01) { onPick(m) }
+                }
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = other,
+                    onValueChange = { other = it; error = null },
+                    label = { Text("Other speed, in Mbit/s") },
+                    singleLine = true,
+                    isError = error != null,
+                    supportingText = error?.let { e -> { Text(e) } },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { if (other.isNotBlank()) submit() }),
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = other.isNotBlank(), onClick = submit) { Text("Set") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
 }
 
 @Composable

@@ -38,6 +38,14 @@ object Engine {
     private val _startOnBoot = MutableStateFlow(false)
     val startOnBoot: StateFlow<Boolean> = _startOnBoot.asStateFlow()
 
+    /** The network that takes new connections first (primary mode), or null when the mode is off. */
+    private val _primary = MutableStateFlow<String?>(null)
+    val primary: StateFlow<String?> = _primary.asStateFlow()
+
+    /** Primary mode's threshold in Mbit/s: once the primary carries this much, new connections move on. */
+    private val _primaryMbps = MutableStateFlow(40.0)
+    val primaryMbps: StateFlow<Double> = _primaryMbps.asStateFlow()
+
     /** The newest release's tag, once GitHub has one newer than this app. */
     private val _update = MutableStateFlow<String?>(null)
     val update: StateFlow<String?> = _update.asStateFlow()
@@ -77,6 +85,8 @@ object Engine {
         _useAllNetworks.value = p.getBoolean("use_all_networks", true)
         _autoPause.value = p.getBoolean("auto_pause", true)
         _startOnBoot.value = p.getBoolean("start_on_boot", false)
+        _primary.value = p.getString("primary_name", null)
+        _primaryMbps.value = p.getFloat("primary_mbps", 40f).toDouble()
         runCatching { netmerge.Netmerge.setLimitsJSON(p.getString("limits", "{}")) }
         applySettings()
         runCatching { netmerge.Netmerge.autoSetEnabled(_autoPause.value, running) }
@@ -115,8 +125,17 @@ object Engine {
         }
     }
 
+    /** Makes [name] the primary network with [mbps] as its threshold, or turns the mode off with null. */
+    fun setPrimary(ctx: Context, name: String?, mbps: Double) {
+        prefs(ctx).edit().putString("primary_name", name).putFloat("primary_mbps", mbps.toFloat()).apply()
+        _primary.value = name
+        _primaryMbps.value = mbps
+        applySettings()
+    }
+
     private fun applySettings() {
         runCatching { netmerge.Netmerge.setAutoWeights(!_evenSplit.value) }
         runCatching { netmerge.Netmerge.setIPv6Mode(if (_useAllNetworks.value) "auto" else "on") }
+        runCatching { netmerge.Netmerge.setPrimary(_primary.value ?: "", _primaryMbps.value) }
     }
 }

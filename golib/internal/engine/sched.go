@@ -168,6 +168,10 @@ type Scheduler struct {
 	// Android: while traffic is mostly upload, auto weights follow each network's upload speed.
 	uploading bool
 	now       func() time.Time
+	// Primary mode (see primary.go): new flows go to primary until its throughput reaches primaryBps.
+	primary    string  // network name; "" = off
+	primaryBps float64 // threshold in bytes/s
+	spilling   bool    // the primary is at its threshold: new flows go to the others
 }
 
 func NewScheduler(nics []nics.Nic) *Scheduler {
@@ -466,6 +470,7 @@ func (s *Scheduler) Tick(dt time.Duration) {
 			}
 		}
 	}
+	s.updatePrimary()
 }
 
 // capPeak keeps a capped network's estimate at its cap. It can't carry more, yet its estimate would
@@ -534,6 +539,7 @@ func (s *Scheduler) AcquireDest(f Family, skip map[string]struct{}, dest string)
 	if len(pool) == 0 {
 		return nil
 	}
+	pool = s.preferPrimary(pool)
 	// Random start so ties don't resonate with the arrival pattern (a rotating counter can
 	// lock onto e.g. "every third flow is a short DNS-like one" and starve an adapter).
 	var maxW float64

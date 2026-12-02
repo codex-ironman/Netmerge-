@@ -50,6 +50,8 @@ class MainActivity : ComponentActivity() {
                 val autoPause by Engine.autoPause.collectAsState()
                 val onBoot by Engine.startOnBoot.collectAsState()
                 val update by Engine.update.collectAsState()
+                val primary by Engine.primary.collectAsState()
+                val primaryMbps by Engine.primaryMbps.collectAsState()
                 MainScreen(
                     phase = phase,
                     stats = stats,
@@ -68,6 +70,9 @@ class MainActivity : ComponentActivity() {
                         if (on) VpnService.prepare(this)?.let { vpnConsentOnly.launch(it) }
                     },
                     onLimit = { name, mbps -> Engine.setLimit(this, name, mbps) },
+                    primary = primary,
+                    primaryMbps = primaryMbps,
+                    onPrimary = { name, mbps -> Engine.setPrimary(this, name, mbps) },
                     update = update,
                     version = BuildConfig.VERSION_NAME,
                 )

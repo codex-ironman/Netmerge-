@@ -271,6 +271,11 @@ func LimitsJSON() string {
 // ParseLimit reads a cap typed by a person: "10", "7.5", "0", "off" or "unlimited".
 func ParseLimit(s string) (float64, error) { return engine.ParseLimit(s) }
 
+// SetPrimary makes one network the first choice for new connections: it takes them until the traffic
+// it carries reaches mbitPerSec Mbit/s (usually the speed of its plan), then the other networks take
+// them. An empty name turns the mode off. Open connections stay where they are.
+func SetPrimary(name string, mbitPerSec float64) { sched.SetPrimary(name, mbitPerSec) }
+
 // Pausing by itself with fewer than two usable networks; the rules are in autopause.go.
 var ap autoPauser
 
