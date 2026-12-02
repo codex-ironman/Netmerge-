@@ -525,7 +525,8 @@ private fun PrimaryCard(stats: List<Stats>, primary: String?, primaryMbps: Doubl
                 R.drawable.ic_wifi,
                 "Primary network",
                 "New connections go over one network, usually Wi-Fi, until it carries the speed you set. " +
-                    "Then the other networks take new ones. Open connections stay where they are.",
+                    "Then the other networks take new ones. Open connections stay where they are. " +
+                    "A download that opens many connections at once sends the extra ones to the other networks.",
                 primary != null,
             ) { on ->
                 val name = if (on) (names.firstOrNull { it.startsWith("Wi-Fi") } ?: names.firstOrNull() ?: "Wi-Fi") else null

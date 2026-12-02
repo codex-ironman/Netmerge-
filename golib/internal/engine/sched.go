@@ -169,9 +169,10 @@ type Scheduler struct {
 	uploading bool
 	now       func() time.Time
 	// Primary mode (see primary.go): new flows go to primary until its throughput reaches primaryBps.
-	primary    string  // network name; "" = off
-	primaryBps float64 // threshold in bytes/s
-	spilling   bool    // the primary is at its threshold: new flows go to the others
+	primary    string         // network name; "" = off
+	primaryBps float64        // threshold in bytes/s
+	spilling   bool           // the primary is at its threshold: new flows go to the others
+	hosts      map[string]int // new TCP connections per host in this tick, see primarySkip
 }
 
 func NewScheduler(nics []nics.Nic) *Scheduler {

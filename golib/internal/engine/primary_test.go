@@ -109,3 +109,55 @@ func TestPrimaryOffKeepsSpreadingEvenly(t *testing.T) {
 		t.Fatalf("with primary mode off, flows should spread as before: Wi-Fi=%d of 6", got)
 	}
 }
+
+func TestPrimaryBurstSendsSeventhToOthers(t *testing.T) {
+	s, _, _ := primaryPair()
+	s.SetPrimary("Wi-Fi", 40)
+	for i := 1; i <= primaryBurst; i++ {
+		if got := s.primarySkip("files.example", Fam4); got != "" {
+			t.Fatalf("connection %d to one host should still be allowed on the primary, skip %q", i, got)
+		}
+	}
+	if got := s.primarySkip("files.example", Fam4); got != "Wi-Fi" {
+		t.Fatalf("the seventh connection to one host should leave the primary, skip %q", got)
+	}
+	if got := s.AcquireDest(Fam4, map[string]struct{}{"Wi-Fi": {}}, ""); got == nil || got.Name != "Mobile data" {
+		t.Fatal("with the primary skipped, the burst's connection should take the other network")
+	}
+	if got := s.primarySkip("other.example", Fam4); got != "" {
+		t.Fatalf("another host starts its own burst, skip %q", got)
+	}
+}
+
+func TestPrimaryBurstWindowRestartsEachTick(t *testing.T) {
+	s, wifi, _ := primaryPair()
+	s.SetPrimary("Wi-Fi", 40)
+	for range primaryBurst {
+		s.primarySkip("files.example", Fam4)
+	}
+	setRate(s, wifi, 0) // re-evaluates primary mode, as a tick does, and ends the window
+	if got := s.primarySkip("files.example", Fam4); got != "" {
+		t.Fatalf("a new tick should start a new burst window, skip %q", got)
+	}
+}
+
+func TestPrimaryBurstNeedsAnotherNetwork(t *testing.T) {
+	s := NewScheduler([]nics.Nic{nic("Wi-Fi", "10.0.0.1", 1)})
+	s.SetState(s.slots[0], Fam4, true)
+	s.SetPrimary("Wi-Fi", 40)
+	for range primaryBurst + 3 {
+		if got := s.primarySkip("files.example", Fam4); got != "" {
+			t.Fatalf("with no other network the primary must keep every connection, skip %q", got)
+		}
+	}
+}
+
+func TestPrimaryBurstOffWhenModeOff(t *testing.T) {
+	s, _, _ := primaryPair()
+	s.SetPrimary("", 40)
+	for range primaryBurst + 3 {
+		if got := s.primarySkip("files.example", Fam4); got != "" {
+			t.Fatalf("with primary mode off nothing is skipped, skip %q", got)
+		}
+	}
+}

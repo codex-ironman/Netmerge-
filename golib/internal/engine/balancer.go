@@ -152,6 +152,9 @@ func (b *Balancer) dialTCP(ctx context.Context, host string, port int, group str
 		f, network = Fam6, "tcp6"
 	}
 	tried := map[string]struct{}{}
+	if k := b.S.primarySkip(host, f); k != "" { // a download's burst past the primary's share
+		tried[k] = struct{}{}
+	}
 	rep := byte(repFailure)
 	var lastErr error = errors.New("no usable network adapter")
 	if f == Fam6 {
